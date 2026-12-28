@@ -38,6 +38,12 @@ li{border-top:1px solid var(--rule)}
 .pr{font-weight:600;color:var(--teal);white-space:nowrap;font-variant-numeric:tabular-nums}
 .pr.ed{color:var(--ink)}
 .pr.na{color:var(--ink2);font-weight:400}
+.ver{font-size:10px;color:var(--ink2);white-space:nowrap}
+.zoom{position:fixed;inset:0;z-index:60;background:#111;display:none;align-items:center;justify-content:center}
+.zoom.on{display:flex}
+.zoom img{max-width:100vw;max-height:100vh;object-fit:contain}
+.zoom div.tile{width:min(100vw,100vh);height:min(100vw,100vh);background-repeat:no-repeat;background-size:2560px 2560px}
+.dimg{cursor:zoom-in}
 .cat{font-size:11px;color:var(--ink2);max-width:92px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .more{display:block;width:100%;margin:16px 0;min-height:44px;padding:10px;font:inherit;font-weight:600;color:var(--ink);background:#fff;border:1px solid var(--rule);border-radius:8px}
 .sheet{position:fixed;inset:0;z-index:40;background:#fff;overflow-y:auto;-webkit-overflow-scrolling:touch;display:none;padding:calc(12px + env(safe-area-inset-top)) 16px calc(28px + env(safe-area-inset-bottom))}
@@ -96,7 +102,9 @@ dd{margin:0;word-break:break-word}
 <div class="menu" id="menu">
   <div class="menupanel">
     <h2>الإعدادات والنسخ الاحتياطي</h2>
-    <button class="btn wide primary" id="bkData">نسخة احتياطية (بيانات وتعديلات)</button>
+    <button class="btn wide primary" id="upd">تحديث الأسعار والبيانات الآن</button>
+    <p class="note" id="updNote"></p>
+    <button class="btn wide" id="bkData">نسخة احتياطية (بيانات وتعديلات)</button>
     <button class="btn wide" id="bkFull">نسخة احتياطية كاملة (مع الصور)</button>
     <label class="btn wide" for="restoreFile" style="cursor:pointer">استعادة من ملف نسخة احتياطية</label>
     <input id="restoreFile" type="file" accept=".json,application/json" class="hidden">
@@ -113,9 +121,11 @@ dd{margin:0;word-break:break-word}
 <script>
 (function(){
 'use strict';
+try{ var _saved=localStorage.getItem('dg.data.v1'); if(_saved){ var _p=JSON.parse(_saved); if(!window.DG || (_p.version||'')>(window.DG.version||'')) window.DG=_p; } }catch(e){}
 if(!window.DG){ document.getElementById('counts').textContent='قاعدة البيانات مش محمّلة — افتح التطبيق مرة وأنت متصل بالإنترنت'; return; }
 var D = window.DG, RAW = D.items;
-var F = ['id','ar','en','active','strength','form','size','company','cat','price','barcode','src','sheet','tile'];
+var F = ['id','ar','en','active','strength','form','size','company','cat','price','barcode','src','sheet','tile','img'];
+var CHECKED = D.checkedAr || '٢٨ ديسمبر ٢٠٢٦';
 function norm(s){return (s||'').toString().toLowerCase()
   .replace(/[\u064B-\u0652\u0670\u0640]/g,'')
   .replace(/[أإآٱ]/g,'ا').replace(/ة/g,'ه').replace(/ى/g,'ي').replace(/[ؤئ]/g,'ء')
@@ -194,6 +204,7 @@ function rowEl(o){
   pr.className='pr'+(p.v==null?' na':(p.edited?' ed':''));
   pr.textContent = p.v==null ? 'يحتاج مراجعة' : p.v+' ج.م';
   end.appendChild(pr);
+  var vd=document.createElement('div'); vd.className='ver'; vd.textContent='تحقق '+CHECKED.replace(' ٢٠٢٦',''); end.appendChild(vd);
   var c=document.createElement('div'); c.className='cat'; c.textContent=o.cat||''; end.appendChild(c);
   b.appendChild(end);
   b.addEventListener('click',function(){ openDetail(o); });
@@ -226,11 +237,18 @@ function openDetail(o){
   var tags=document.createElement('div');
   var tg=document.createElement('span'); tg.className='tag'+(p.edited?' ed':''); tg.textContent = p.edited ? 'سعر معدّل يدويًا' : 'سعر منشور في المصدر';
   tags.appendChild(tg); detail.appendChild(tags);
-  var im=document.createElement('div'); im.className='dimg';
-  if(o.img) im.style.backgroundImage='url('+o.img+')';
-  else if(o.sheet!=null && o.sheet>=0){ im.style.backgroundImage='url(./sprites/s'+('0'+o.sheet).slice(-2)+'.jpg)'; im.style.backgroundSize='560px 560px'; im.style.backgroundPosition='-'+((o.tile%10)*56)+'px -'+(Math.floor(o.tile/10)*56)+'px'; im.style.backgroundRepeat='no-repeat'; }
-  else { im.textContent='صورة غير متاحة'; im.style.display='flex'; im.style.alignItems='center'; im.style.justifyContent='center'; im.style.color='#585254'; im.style.fontSize='13px'; }
+  var im=document.createElement('div'); im.className='dimg'; im.style.width='100%'; im.style.maxWidth='340px';
+  var hasSprite=(o.sheet!=null && o.sheet>=0);
+  var hasImg=!!o.img || hasSprite;
+  if(hasSprite){ im.style.backgroundImage='url(./sprites/s'+('0'+o.sheet).slice(-2)+'.jpg)'; im.style.backgroundSize='2560px 2560px'; im.style.backgroundPosition='-'+((o.tile%10)*256)+'px -'+(Math.floor(o.tile/10)*256)+'px'; im.style.backgroundRepeat='no-repeat'; }
+  if(o.img){ var hi=document.createElement('img'); hi.src=o.img; hi.alt='صورة عبوة '+o.ar;
+    hi.style.cssText='width:100%;height:100%;object-fit:contain;border-radius:16px;background:#fff;display:block';
+    hi.onerror=function(){ hi.remove(); }; im.appendChild(hi); }
+  if(!hasImg){ im.textContent='صورة غير متاحة'; im.style.display='flex'; im.style.alignItems='center'; im.style.justifyContent='center'; im.style.color='#585254'; im.style.fontSize='13px'; im.style.aspectRatio='auto'; im.style.height='56px'; im.style.maxWidth='220px'; im.style.background='var(--sand)'; }
+  if(hasImg){ im.setAttribute('role','button'); im.setAttribute('tabindex','0'); im.setAttribute('aria-label','تكبير صورة العبوة');
+    im.addEventListener('click',function(){ openZoom(o); }); }
   detail.appendChild(im);
+  if(hasImg){ var hint=document.createElement('div'); hint.className='note'; hint.textContent='اضغط على الصورة لتكبيرها.'; detail.appendChild(hint); }
   var dl=document.createElement('dl');
   [['الاسم التجاري',o.ar],['الاسم الإنجليزي',o.en],['المادة الفعالة',o.active],['التركيز',o.strength],['الشكل الدوائي',o.form],['حجم العبوة',o.size],['الشركة',o.company],['التصنيف',o.cat],['الباركود',o.barcode]].forEach(function(f){
     field(f[0],f[1]).forEach(function(n){ dl.appendChild(n); });
@@ -277,6 +295,19 @@ function openDetail(o){
   detail.classList.add('on'); detail.scrollTop=0;
 }
 
+var zoom=document.createElement('div'); zoom.className='zoom'; zoom.setAttribute('role','dialog'); zoom.setAttribute('aria-label','صورة العبوة'); document.body.appendChild(zoom);
+zoom.addEventListener('click',function(){ zoom.classList.remove('on'); zoom.innerHTML=''; });
+function openZoom(o){
+  zoom.innerHTML='';
+  if(o.img){ var img=document.createElement('img'); img.src=o.img; img.alt='صورة عبوة '+o.ar;
+    img.onerror=function(){ img.remove(); var t=document.createElement('div'); t.className='tile';
+      t.style.backgroundImage='url(./sprites/s'+('0'+o.sheet).slice(-2)+'.jpg)'; t.style.backgroundPosition='-'+((o.tile%10)*256)+'px -'+(Math.floor(o.tile/10)*256)+'px'; zoom.appendChild(t); };
+    zoom.appendChild(img);
+  } else { var t2=document.createElement('div'); t2.className='tile';
+    t2.style.backgroundImage='url(./sprites/s'+('0'+o.sheet).slice(-2)+'.jpg)'; t2.style.backgroundPosition='-'+((o.tile%10)*256)+'px -'+(Math.floor(o.tile/10)*256)+'px'; zoom.appendChild(t2); }
+  zoom.classList.add('on');
+}
+
 /* ---------- counts ---------- */
 function refreshAll(){
   ITEMS=all(); IDX=ITEMS.map(function(o){ return norm([o.ar,o.en,o.active,o.company,o.cat].join(' ')); });
@@ -303,6 +334,21 @@ function download(name, text, mime){
   setTimeout(function(){ URL.revokeObjectURL(url); a.remove(); },4000);
 }
 function backupObj(){ return {app:'pediatric-drug-guide-egypt',version:1,exportedAt:new Date().toISOString(),checked:D.checked,source:D.source,edits:edits,custom:custom}; }
+document.getElementById('updNote').textContent='آخر تحقق من المصدر: '+CHECKED+' · المصدر: '+D.source;
+document.getElementById('upd').addEventListener('click',function(){
+  var note=document.getElementById('updNote');
+  if(!navigator.onLine){ note.textContent='مفيش إنترنت دلوقتي. البيانات الحالية محفوظة وتشتغل عادي، وجرّب التحديث لما تتصل.'; return; }
+  note.textContent='بجيب آخر نسخة من البيانات…';
+  fetch('./data.js?ts='+Date.now(),{cache:'no-store'}).then(function(r){ return r.text(); }).then(function(t){
+    var m=t.match(/window\.DG=(\{[\s\S]*\});?\s*$/); if(!m) throw new Error('bad');
+    var fresh=JSON.parse(m[1]);
+    var cur=window.DG.version||'';
+    if(fresh.version && fresh.version===cur){ note.textContent='البيانات محدّثة بالفعل · آخر تحقق '+CHECKED+' · المصدر '+D.source; return; }
+    try{ localStorage.setItem('dg.data.v1',JSON.stringify(fresh)); }catch(e){ note.textContent='مقدرتش أحفظ النسخة الجديدة على الجهاز.'; return; }
+    note.textContent='تم تنزيل نسخة أحدث ('+(fresh.checkedAr||fresh.checked)+'). هعمل تحديث للصفحة…';
+    setTimeout(function(){ location.reload(); },800);
+  }).catch(function(){ note.textContent='التحديث مش متاح دلوقتي. البيانات الحالية شغالة زي ما هي.'; });
+});
 document.getElementById('bkData').addEventListener('click',function(){
   download('dg-backup-'+new Date().toISOString().slice(0,10)+'.json', JSON.stringify(backupObj()));
 });
@@ -395,6 +441,7 @@ if('serviceWorker' in navigator){
 }
 if(qs.get('cat')){ cat=qs.get('cat'); catSel.value=cat; }
 refreshAll();
+if(qs.get('open')){ var oid=qs.get('open'); var found=null; for(var i=0;i<ITEMS.length;i++){ if(String(ITEMS[i].id)===oid){ found=ITEMS[i]; break; } } if(found) openDetail(found); }
 })();
 </script>
 </body>
