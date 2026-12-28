@@ -126,6 +126,15 @@ if(!window.DG){ document.getElementById('counts').textContent='قاعدة الب
 var D = window.DG, RAW = D.items;
 var F = ['id','ar','en','active','strength','form','size','company','cat','price','barcode','src','sheet','tile','img'];
 var CHECKED = D.checkedAr || '٢٨ ديسمبر ٢٠٢٦';
+var ACT = D.actives || {};
+function arActives(o){
+  var parts=(o.active||'').split(/[+,]/), out=[];
+  for(var i=0;i<parts.length;i++){
+    var p=parts[i].replace(/\([^)]*\)/g,'').trim().toLowerCase().replace(/\s+/g,' ');
+    if(ACT[p]) out.push(ACT[p]);
+  }
+  return out.join(' ');
+}
 function norm(s){return (s||'').toString().toLowerCase()
   .replace(/[\u064B-\u0652\u0670\u0640]/g,'')
   .replace(/[أإآٱ]/g,'ا').replace(/ة/g,'ه').replace(/ى/g,'ي').replace(/[ؤئ]/g,'ء')
@@ -157,7 +166,7 @@ function priceOf(o){
 
 /* ---------- search index ---------- */
 var ITEMS = all();
-var IDX = ITEMS.map(function(o){ return norm([o.ar,o.en,o.active,o.company,o.cat].join(' ')); });
+var IDX = ITEMS.map(function(o){ return norm([o.ar,o.en,o.active,arActives(o),o.company,o.cat].join(' ')); });
 
 var CATS = (function(){
   var m={}; ITEMS.forEach(function(o){ var k=o.cat||'غير مصنف'; m[k]=(m[k]||0)+1; });
@@ -310,7 +319,7 @@ function openZoom(o){
 
 /* ---------- counts ---------- */
 function refreshAll(){
-  ITEMS=all(); IDX=ITEMS.map(function(o){ return norm([o.ar,o.en,o.active,o.company,o.cat].join(' ')); });
+  ITEMS=all(); IDX=ITEMS.map(function(o){ return norm([o.ar,o.en,o.active,arActives(o),o.company,o.cat].join(' ')); });
   var withP=0, withI=0, ed=0;
   ITEMS.forEach(function(o){ var p=priceOf(o); if(p.v!=null) withP++; if(p.edited) ed++; if(o.img||(o.sheet!=null&&o.sheet>=0)) withI++; });
   document.getElementById('counts').textContent = ITEMS.length.toLocaleString('ar-EG')+' صنف · '+withP.toLocaleString('ar-EG')+' بسعر'+(ed?(' · '+ed+' معدّل يدويًا'):'');
