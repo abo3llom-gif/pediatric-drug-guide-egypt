@@ -1,5 +1,5 @@
 /* Pediatric Drug Guide Egypt - offline cache */
-var CACHE = 'dg-v2';
+var CACHE = 'dg-v3';
 var CORE = ['./index.html','./data.js','./manifest.webmanifest','./icon-180.png','./icon-192.png','./icon-512.png'];
 
 self.addEventListener('install', function (e) {
@@ -42,7 +42,8 @@ self.addEventListener('fetch', function (e) {
     caches.match(e.request, {ignoreSearch: true}).then(function (hit) {
       if (hit) return hit;
       return fetch(e.request).then(function (res) {
-        if (res && res.ok && new URL(e.request.url).origin === location.origin) {
+        var same = new URL(e.request.url).origin === location.origin;
+        if (res && (res.ok || res.type === 'opaque') && (same || e.request.destination === 'image')) {
           var copy = res.clone();
           caches.open(CACHE).then(function (c) { c.put(e.request, copy); }).catch(function () {});
         }
