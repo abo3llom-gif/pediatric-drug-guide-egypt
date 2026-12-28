@@ -125,7 +125,7 @@ dd{margin:0;word-break:break-word}
 try{ var _saved=localStorage.getItem('dg.data.v1'); if(_saved){ var _p=JSON.parse(_saved); if(!window.DG || (_p.version||'')>(window.DG.version||'')) window.DG=_p; } }catch(e){}
 if(!window.DG){ document.getElementById('counts').textContent='قاعدة البيانات مش محمّلة — افتح التطبيق مرة وأنت متصل بالإنترنت'; return; }
 var D = window.DG, RAW = D.items;
-var F = ['id','ar','en','active','strength','form','size','company','cat','price','barcode','src','sheet','tile','img'];
+var F = ['id','ar','en','active','strength','form','size','company','cat','price','barcode','src','sheet','tile','img','pd','note'];
 var CHECKED = D.checkedAr || '٢٨ ديسمبر ٢٠٢٦';
 var ACT = D.actives || {};
 function arActives(o){
@@ -214,7 +214,7 @@ function rowEl(o){
   pr.className='pr'+(p.v==null?' na':(p.edited?' ed':''));
   pr.textContent = p.v==null ? 'يحتاج مراجعة' : p.v+' ج.م';
   end.appendChild(pr);
-  var vd=document.createElement('div'); vd.className='ver'; vd.textContent='تحقق '+CHECKED.replace(' ٢٠٢٦',''); end.appendChild(vd);
+  var vd=document.createElement('div'); vd.className='ver'; vd.textContent='تحقق '+(o.pd||CHECKED.replace(' ٢٠٢٦','')); end.appendChild(vd);
   var c=document.createElement('div'); c.className='cat'; c.textContent=o.cat||''; end.appendChild(c);
   b.appendChild(end);
   b.addEventListener('click',function(){ openDetail(o); });
@@ -292,7 +292,7 @@ function openDetail(o){
   if(o.src){ var a=document.createElement('a'); a.href=o.src; a.target='_blank'; a.rel='noreferrer'; a.textContent='صفحة الصنف على agpharmacies.com'; sp.appendChild(a); }
   else { sp.textContent='صنف مضاف يدويًا، مفيش صفحة مصدر.'; }
   srcCard.appendChild(sp);
-  var chk=document.createElement('div'); chk.className='note'; chk.textContent='تاريخ التحقق: ٢٨ ديسمبر ٢٠٢٦.'; srcCard.appendChild(chk);
+  var chk=document.createElement('div'); chk.className='note'; chk.textContent='تاريخ التحقق: '+(o.pd||CHECKED)+'.'+(o.note?(' ملاحظة: '+o.note+'.'):''); srcCard.appendChild(chk);
   detail.appendChild(srcCard);
   if(o.custom){
     var del=document.createElement('button'); del.className='btn danger wide'; del.type='button'; del.textContent='حذف هذا الصنف';
@@ -431,7 +431,7 @@ document.getElementById('addItem').addEventListener('click',function(){
 /* service worker */
 function warmSprites(){
   if(!('serviceWorker' in navigator)) return;
-  var urls=[]; for(var i=0;i<25;i++) urls.push('./sprites/s'+('0'+i).slice(-2)+'.jpg');
+  var urls=[]; for(var i=0;i<26;i++) urls.push('./sprites/s'+('0'+i).slice(-2)+'.jpg');
   var readyKey='dg.offline.v1';
   try{ if(localStorage.getItem(readyKey)==='1'){ document.getElementById('netTxt').textContent = navigator.onLine?'متصل · جاهز أوفلاين':'بدون إنترنت'; return; } }catch(e){}
   navigator.serviceWorker.ready.then(function(reg){
