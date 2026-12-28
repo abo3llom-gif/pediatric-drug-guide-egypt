@@ -194,7 +194,8 @@ function filtered(){
 var RESULTS=[];
 function thumb(o){
   var d=document.createElement('div');
-  if(o.img){ d.className='th img'; d.style.backgroundImage='url('+o.img+')'; d.setAttribute('role','img'); d.setAttribute('aria-label','صورة عبوة '+o.ar); }
+  if(o.img){ d.className='th img'; d.style.backgroundImage='url('+o.img+')'; d.setAttribute('role','img'); d.setAttribute('aria-label','صورة عبوة '+o.ar);
+    var probe=new Image(); probe.onerror=function(){ d.style.backgroundImage=''; d.className='th none'; }; probe.src=o.img; }
   else if(o.sheet!=null && o.sheet>=0){ d.className='th'; d.style.backgroundImage='url(./sprites/s'+('0'+o.sheet).slice(-2)+'.jpg)';
     d.style.backgroundPosition='-'+((o.tile%10)*56)+'px -'+(Math.floor(o.tile/10)*56)+'px'; }
   else { d.className='th none'; }
