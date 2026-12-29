@@ -429,26 +429,108 @@ document.getElementById('addItem').addEventListener('click',function(){
   custom.push(item); save(K_CUSTOM,custom); refreshAll(); menu.classList.remove('on'); openDetail(item);
 });
 
-/* service worker */
-function warmSprites(){
-  if(!('serviceWorker' in navigator)) return;
-  var urls=[]; for(var i=0;i<26;i++) urls.push('./sprites/s'+('0'+i).slice(-2)+'.jpg');
-  var readyKey='dg.offline.v1';
-  try{ if(localStorage.getItem(readyKey)==='1'){ document.getElementById('netTxt').textContent = navigator.onLine?'متصل · جاهز أوفلاين':'بدون إنترنت'; return; } }catch(e){}
-  navigator.serviceWorker.ready.then(function(reg){
-    var sw = reg.active || navigator.serviceWorker.controller;
-    if(!sw){ return; }
-    var mc=new MessageChannel();
-    mc.port1.onmessage=function(ev){
-      var d=ev.data||{};
-      document.getElementById('netTxt').textContent='تجهيز الصور للعمل بدون إنترنت '+(d.done||0)+'/'+(d.total||25);
-      if(d.done>=d.total){ try{ localStorage.setItem(readyKey,'1'); }catch(e){} document.getElementById('netTxt').textContent=navigator.onLine?'متصل · جاهز أوفلاين':'بدون إنترنت'; }
-    };
-    sw.postMessage({type:'warm',urls:urls},[mc.port2]);
-  }).catch(function(){});
+/* service worker + offline readiness */
+var SW_URL = new URL('./sw.js', location.href).href;
+var SW_SCOPE = new URL('./', location.href).href;
+var SPRITE_COUNT = 26;
+
+function setNet(txt, bad) {
+  var el = document.getElementById('netTxt'); if (el) el.textContent = txt;
+  var d = document.getElementById('net'); if (d) d.className = 'dot' + (bad ? ' off' : '');
 }
-if('serviceWorker' in navigator){
-  window.addEventListener('load',function(){ navigator.serviceWorker.register('./sw.js').then(function(){ warmSprites(); }).catch(function(){}); });
+function dgCache() {
+  if (!('caches' in window)) return Promise.resolve(null);
+  return caches.keys().then(function (ks) {
+    var n = ks.filter(function (k) { return k.indexOf('dg-') === 0; }).sort().pop();
+    return n ? caches.open(n) : null;
+  }).catch(function () { return null; });
+}
+function cacheState() {
+  return dgCache().then(function (c) {
+    if (!c) return { shell: false, data: false, sprites: 0 };
+    return c.keys().then(function (list) {
+      var shell = false, data = false, sprites = 0;
+      for (var i = 0; i < list.length; i++) {
+        var u = list[i].url;
+        if (/\/index\.html(\?|$)/.test(u)) shell = true;
+        if (/\/data\.js(\?|$)/.test(u)) data = true;
+        if (u.indexOf('/sprites/') > -1) sprites++;
+      }
+      return { shell: shell, data: data, sprites: sprites };
+    });
+  }).catch(function () { return null; });
+}
+/* the page fills the cache itself: this is what makes the very first visit
+   (when the service worker does not control the page yet) actually offline-ready */
+function seedCache() {
+  return dgCache().then(function (c) {
+    if (!c) return null;
+    return c.keys().then(function (list) {
+      var have = {};
+      for (var i = 0; i < list.length; i++) have[list[i].url.replace(/[?#].*$/, '')] = 1;
+      var need = [], sprites = [];
+      ['index.html', 'data.js', 'manifest.webmanifest'].forEach(function (f) {
+        var u = new URL(f, location.href).href;
+        if (!have[u]) need.push(u);
+      });
+      for (var j = 0; j < SPRITE_COUNT; j++) {
+        var su = new URL('./sprites/s' + ('0' + j).slice(-2) + '.jpg', location.href).href;
+        if (!have[su]) sprites.push(su);
+      }
+      return { need: need, sprites: sprites };
+    }).then(function (m) {
+      var chain = Promise.resolve();
+      m.need.forEach(function (u) {
+        chain = chain.then(function () {
+          return fetch(u, { cache: 'no-cache' }).then(function (r) {
+            if (r && r.ok) return c.put(u, r.clone());
+          }).catch(function () {});
+        });
+      });
+      return chain.then(function () {
+        m.sprites.forEach(function (su) {
+          fetch(su).then(function (r) { if (r && r.ok) return c.put(su, r.clone()); }).catch(function () {});
+        });
+      });
+    });
+  }).catch(function () { return null; });
+}
+function paintReady(st) {
+  var ok = st && st.shell && st.data;
+  if (ok) setNet(navigator.onLine ? 'متصل · جاهز أوفلاين' : 'بدون إنترنت · شغال من الذاكرة', false);
+  else if (st) setNet(navigator.onLine ? 'متصل · التجهيز لسه ما كملش، سيب التطبيق مفتوح شوية' : 'بدون إنترنت · التجهيز ما كملش', true);
+  else setNet(navigator.onLine ? 'متصل · جاري التجهيز' : 'بدون إنترنت', true);
+  return st;
+}
+function checkReady() {
+  if (!('serviceWorker' in navigator)) { setNet('المتصفح ده مش بيدعم العمل بدون إنترنت', true); return Promise.resolve(null); }
+  return cacheState().then(function (st) {
+    paintReady(st);
+    if (st && st.shell && st.data) return st;
+    return seedCache().then(function () { return cacheState(); }).then(paintReady);
+  }).catch(function () { paintReady(null); return null; });
+}
+if ('serviceWorker' in navigator) {
+  var hadController = !!navigator.serviceWorker.controller;
+  window.addEventListener('load', function () {
+    navigator.serviceWorker.register(SW_URL, { scope: SW_SCOPE, updateViaCache: 'none' }).then(function (reg) {
+      if (reg.waiting) { try { reg.waiting.postMessage({ type: 'skipWaiting' }); } catch (e) {} }
+      reg.addEventListener('updatefound', function () {
+        var nw = reg.installing;
+        if (!nw) return;
+        nw.addEventListener('statechange', function () {
+          if (nw.state === 'installed') { try { nw.postMessage({ type: 'skipWaiting' }); } catch (e) {} }
+        });
+      });
+      checkReady();
+      setTimeout(checkReady, 4000);
+      setTimeout(checkReady, 15000);
+    }).catch(function () { setNet('تعذر تشغيل وضع بدون إنترنت', true); });
+  });
+  window.addEventListener('online', function () { setTimeout(checkReady, 1500); });
+  navigator.serviceWorker.addEventListener('controllerchange', function () {
+    if (hadController) { hadController = false; location.reload(); }
+  });
 }
 if(qs.get('cat')){ cat=qs.get('cat'); catSel.value=cat; }
 refreshAll();
