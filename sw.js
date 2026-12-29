@@ -1,5 +1,5 @@
 /* Pediatric Drug Guide Egypt - offline shell, iOS Safari PWA safe */
-var CACHE = 'dg-v11';
+var CACHE = 'dg-v12';
 var SCOPE = self.registration.scope;              /* absolute, ends with / */
 var SHELL = ['index.html', 'manifest.webmanifest', 'icon-180.png', 'icon-192.png', 'icon-512.png'];
 var DATA = 'data.js';

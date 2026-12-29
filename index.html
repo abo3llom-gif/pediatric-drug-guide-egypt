@@ -125,7 +125,7 @@ dd{margin:0;word-break:break-word}
 try{ var _saved=localStorage.getItem('dg.data.v1'); if(_saved){ var _p=JSON.parse(_saved); if(!window.DG || (_p.version||'')>(window.DG.version||'')) window.DG=_p; } }catch(e){}
 if(!window.DG){ document.getElementById('counts').textContent='قاعدة البيانات مش محمّلة — افتح التطبيق مرة وأنت متصل بالإنترنت'; return; }
 var D = window.DG, RAW = D.items;
-var F = ['id','ar','en','active','strength','form','size','company','cat','price','barcode','src','sheet','tile','img','pd','note'];
+var F = ['id','ar','en','active','strength','form','size','company','cat','price','barcode','src','sheet','tile','img','pd','note','oi'];
 var CHECKED = D.checkedAr || '٢٨ ديسمبر ٢٠٢٦';
 var ACT = D.actives || {};
 function arActives(o){
@@ -192,10 +192,31 @@ function filtered(){
   return out;
 }
 var RESULTS=[];
+function imgSrc(o){
+  /* the bundled copy is always preferred: it lives on the device, shows instantly
+     and needs no network at all */
+  return o.oi || o.img || '';
+}
+function imgFull(o){
+  /* zoom: the pharmacy original when online, the bundled copy otherwise */
+  if(navigator.onLine!==false && o.img) return o.img;
+  return o.oi || o.img || '';
+}
 function thumb(o){
   var d=document.createElement('div');
-  if(o.img){ d.className='th img'; d.style.backgroundImage='url('+o.img+')'; d.setAttribute('role','img'); d.setAttribute('aria-label','صورة عبوة '+o.ar);
-    var probe=new Image(); probe.onerror=function(){ d.style.backgroundImage=''; d.className='th none'; }; probe.src=o.img; }
+  var src=imgSrc(o);
+  if(src){ d.className='th img'; d.style.backgroundImage='url('+src+')'; d.setAttribute('role','img'); d.setAttribute('aria-label','صورة عبوة '+o.ar);
+    var probe=new Image();
+    probe.onerror=function(){
+      if(o.oi && d.style.backgroundImage.indexOf(o.oi)<0){ d.style.backgroundImage='url('+o.oi+')'; return; }
+      if(o.sheet!=null && o.sheet>=0){
+        d.style.backgroundImage='url(./sprites/s'+('0'+o.sheet).slice(-2)+'.jpg)';
+        d.style.backgroundPosition='-'+((o.tile%10)*56)+'px -'+(Math.floor(o.tile/10)*56)+'px';
+        return;
+      }
+      d.style.backgroundImage=''; d.className='th none';
+    };
+    probe.src=src; }
   else if(o.sheet!=null && o.sheet>=0){ d.className='th'; d.style.backgroundImage='url(./sprites/s'+('0'+o.sheet).slice(-2)+'.jpg)';
     d.style.backgroundPosition='-'+((o.tile%10)*56)+'px -'+(Math.floor(o.tile/10)*56)+'px'; }
   else { d.className='th none'; }
@@ -250,11 +271,11 @@ function openDetail(o){
   tags.appendChild(tg); detail.appendChild(tags);
   var im=document.createElement('div'); im.className='dimg'; im.style.width='100%'; im.style.maxWidth='340px';
   var hasSprite=(o.sheet!=null && o.sheet>=0);
-  var hasImg=!!o.img || hasSprite;
+  var hasImg=!!imgSrc(o) || hasSprite;
   if(hasSprite){ im.style.backgroundImage='url(./sprites/s'+('0'+o.sheet).slice(-2)+'.jpg)'; im.style.backgroundSize='2560px 2560px'; im.style.backgroundPosition='-'+((o.tile%10)*256)+'px -'+(Math.floor(o.tile/10)*256)+'px'; im.style.backgroundRepeat='no-repeat'; }
-  if(o.img){ var hi=document.createElement('img'); hi.src=o.img; hi.alt='صورة عبوة '+o.ar;
+  if(imgSrc(o)){ var hi=document.createElement('img'); hi.src=imgSrc(o); hi.alt='صورة عبوة '+o.ar;
     hi.style.cssText='width:100%;height:100%;object-fit:contain;border-radius:16px;background:#fff;display:block';
-    hi.onerror=function(){ hi.remove(); }; im.appendChild(hi); }
+    hi.onerror=function(){ if(o.oi && hi.src.indexOf(o.oi)<0){ hi.src=o.oi; } else { hi.remove(); } }; im.appendChild(hi); }
   if(!hasImg){ im.textContent='صورة غير متاحة'; im.style.display='flex'; im.style.alignItems='center'; im.style.justifyContent='center'; im.style.color='#585254'; im.style.fontSize='13px'; im.style.aspectRatio='auto'; im.style.height='56px'; im.style.maxWidth='220px'; im.style.background='var(--sand)'; }
   if(hasImg){ im.setAttribute('role','button'); im.setAttribute('tabindex','0'); im.setAttribute('aria-label','تكبير صورة العبوة');
     im.addEventListener('click',function(){ openZoom(o); }); }
@@ -310,8 +331,9 @@ var zoom=document.createElement('div'); zoom.className='zoom'; zoom.setAttribute
 zoom.addEventListener('click',function(){ zoom.classList.remove('on'); zoom.innerHTML=''; });
 function openZoom(o){
   zoom.innerHTML='';
-  if(o.img){ var img=document.createElement('img'); img.src=o.img; img.alt='صورة عبوة '+o.ar;
-    img.onerror=function(){ img.remove(); var t=document.createElement('div'); t.className='tile';
+  if(imgFull(o)){ var img=document.createElement('img'); img.src=imgFull(o); img.alt='صورة عبوة '+o.ar;
+    img.onerror=function(){ if(o.oi && img.src.indexOf(o.oi)<0){ img.src=o.oi; return; } img.remove();
+      if(!(o.sheet!=null && o.sheet>=0)) return; var t=document.createElement('div'); t.className='tile';
       t.style.backgroundImage='url(./sprites/s'+('0'+o.sheet).slice(-2)+'.jpg)'; t.style.backgroundPosition='-'+((o.tile%10)*256)+'px -'+(Math.floor(o.tile/10)*256)+'px'; zoom.appendChild(t); };
     zoom.appendChild(img);
   } else { var t2=document.createElement('div'); t2.className='tile';
@@ -442,7 +464,7 @@ function dgCache() {
   if (!('caches' in window)) return Promise.resolve(null);
   return caches.keys().then(function (ks) {
     var n = ks.filter(function (k) { return k.indexOf('dg-') === 0; }).sort().pop();
-    return n ? caches.open(n) : null;
+    return caches.open(n || 'dg-v12');
   }).catch(function () { return null; });
 }
 function cacheState() {
@@ -477,7 +499,14 @@ function seedCache() {
         var su = new URL('./sprites/s' + ('0' + j).slice(-2) + '.jpg', location.href).href;
         if (!have[su]) sprites.push(su);
       }
-      return { need: need, sprites: sprites };
+      var photos = [], seen = {};
+      ITEMS.forEach(function (o) {
+        if (!o.oi || seen[o.oi]) return;
+        seen[o.oi] = 1;
+        var pu = new URL(o.oi, location.href).href;
+        if (!have[pu]) photos.push(pu);
+      });
+      return { need: need, sprites: sprites, photos: photos };
     }).then(function (m) {
       var chain = Promise.resolve();
       m.need.forEach(function (u) {
@@ -491,6 +520,27 @@ function seedCache() {
         m.sprites.forEach(function (su) {
           fetch(su).then(function (r) { if (r && r.ok) return c.put(su, r.clone()); }).catch(function () {});
         });
+        /* the bundled pack photos: fetched a few at a time so the app stays usable */
+        var total = m.photos.length, done = 0, next = 0, active = 0, MAX = 5;
+        if (total) {
+          setNet('تحميل صور الأدوية للعمل بدون إنترنت ٠/' + total.toLocaleString('ar-EG'), false);
+          var pump = function () {
+            while (active < MAX && next < total) {
+              var u = m.photos[next++];
+              active++;
+              fetch(u).then(function (r) { if (r && r.ok) return c.put(u, r.clone()); })
+                .catch(function () {})
+                .then(function () {
+                  active--; done++;
+                  if (done % 25 === 0 || done === total) {
+                    setNet('تحميل صور الأدوية للعمل بدون إنترنت ' + done.toLocaleString('ar-EG') + '/' + total.toLocaleString('ar-EG'), false);
+                  }
+                  if (done === total) checkReady(); else pump();
+                });
+            }
+          };
+          setTimeout(pump, 800);
+        }
       });
     });
   }).catch(function () { return null; });
