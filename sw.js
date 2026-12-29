@@ -14,33 +14,33 @@ function withTimeout(promise, ms) {
   ]);
 }
 
-/* ---------- install: small shell only, fast and reliable ---------- */
+/* ---------- install: take over immediately, cache fill happens after ---------- */
 self.addEventListener('install', function (e) {
-  e.waitUntil((async function () {
-    var c = await caches.open(CACHE);
-    for (var i = 0; i < SHELL.length; i++) {
-      try { await withTimeout(c.add(abs(SHELL[i])), 8000); } catch (err) {}
-    }
-    await self.skipWaiting();
-  })());
+  e.waitUntil(self.skipWaiting());
 });
 
-/* ---------- activate: take over open pages, drop older caches, pull data.js ---------- */
+/* ---------- activate: claim pages, drop old caches, fill the cache in the background ---------- */
 self.addEventListener('activate', function (e) {
   e.waitUntil((async function () {
     var ks = await caches.keys();
     await Promise.all(ks.filter(function (k) { return k !== CACHE; }).map(function (k) { return caches.delete(k); }));
     await self.clients.claim();
-    /* background: the data file is large, so it never blocks activation */
-    try {
-      var c = await caches.open(CACHE);
-      var hit = await c.match(abs(DATA), { ignoreSearch: true });
-      if (!hit) {
-        fetch(abs(DATA)).then(function (r) { if (r && r.ok) c.put(abs(DATA), r.clone()); }).catch(function () {});
-      }
-    } catch (err) {}
+    fill();   /* not awaited: activation must not wait on 6 MB */
   })());
 });
+
+async function fill() {
+  try {
+    var c = await caches.open(CACHE);
+    var list = SHELL.concat([DATA]);
+    for (var i = 0; i < list.length; i++) {
+      var u = abs(list[i]);
+      var hit = await c.match(u, { ignoreSearch: true });
+      if (hit) continue;
+      try { var r = await fetch(u); if (r && r.ok) await c.put(u, r.clone()); } catch (err) {}
+    }
+  } catch (err) {}
+}
 
 /* ---------- messages: status / seed / skipWaiting ---------- */
 self.addEventListener('message', function (e) {
