@@ -82,6 +82,7 @@ dd{margin:0;word-break:break-word}
     <span><span class="dot" id="net"></span><span id="netTxt">متصل</span></span>
     <span id="counts"></span>
     <span>آخر تحقق ٢٨ ديسمبر ٢٠٢٦</span>
+    <span id="build" style="font-weight:600;color:#585254">v13</span>
   </div>
   <div class="searchbar">
     <input id="q" type="search" placeholder="ابحث بالاسم التجاري أو العلمي" aria-label="بحث" autocomplete="off">
@@ -452,6 +453,8 @@ document.getElementById('addItem').addEventListener('click',function(){
 });
 
 /* service worker + offline readiness */
+(function () { var b = document.getElementById('build'); if (b) b.textContent = 'v13'; })();
+var BUILD = 'v13';
 var SW_URL = new URL('./sw.js', location.href).href;
 var SW_SCOPE = new URL('./', location.href).href;
 var SPRITE_COUNT = 26;
@@ -563,8 +566,15 @@ function checkReady() {
 if ('serviceWorker' in navigator) {
   var hadController = !!navigator.serviceWorker.controller;
   window.addEventListener('load', function () {
-    navigator.serviceWorker.register(SW_URL, { scope: SW_SCOPE, updateViaCache: 'none' }).then(function (reg) {
+    navigator.serviceWorker.register(SW_URL + '?v=' + BUILD, { scope: SW_SCOPE, updateViaCache: 'none' }).then(function (reg) {
+      /* ask the server for a new worker on every open */
+      try { reg.update(); } catch (e) {}
       if (reg.waiting) { try { reg.waiting.postMessage({ type: 'skipWaiting' }); } catch (e) {} }
+      /* a worker that finished installing while this page is open takes over at once */
+      var activate = function (w) { if (w) { try { w.postMessage({ type: 'skipWaiting' }); } catch (e) {} } };
+      activate(reg.waiting);
+      setTimeout(function () { activate(reg.waiting); }, 3000);
+      setTimeout(function () { activate(reg.waiting); }, 8000);
       reg.addEventListener('updatefound', function () {
         var nw = reg.installing;
         if (!nw) return;
